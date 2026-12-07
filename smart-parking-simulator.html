@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Parking Simulator</title>
+<style>
+  :root{--bg:#eef2f7;--card:#fff;--text:#172033;--muted:#5b6678;--line:#d8dfe9;--blue:#2457d6;
+        --green:#12703f;--green-bg:#e7f7ee;--red:#b4232f;--red-bg:#fdecee;--amber:#8a5300;--amber-bg:#fff4dc}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding:16px}
+  .app{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+  header{grid-column:1/-1}
+  h1{font-size:1.6rem}
+  header p{color:var(--muted)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+  aside,main{display:flex;flex-direction:column;gap:14px}
+  h2{font-size:1rem;margin-bottom:10px}
+  .clock{text-align:center}
+  #time{font-size:1.8rem;font-weight:700;font-variant-numeric:tabular-nums}
+  #date{color:var(--muted);font-size:.9rem}
+  label{display:block;font-weight:600;font-size:.9rem;margin-bottom:4px}
+  .field{margin-bottom:12px}
+  input{width:100%;padding:9px 10px;font:inherit;border:1px solid var(--line);border-radius:8px}
+  input[aria-invalid="true"]{border-color:var(--red);background:var(--red-bg)}
+  small{color:var(--muted)}
+  button{font:inherit;cursor:pointer}
+  button:focus-visible,input:focus-visible{outline:3px solid #8fb0ff;outline-offset:2px}
+  .toggle{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px}
+  .toggle button{border:0;background:#fff;color:var(--text);padding:9px 4px;font-size:.85rem}
+  .toggle button[aria-pressed="true"]{background:var(--blue);color:#fff;font-weight:600}
+  #reset{width:100%;padding:10px;border-radius:8px;border:1px solid var(--red);background:#fff;color:var(--red);font-weight:600}
+  #reset:hover{background:var(--red-bg)}
+  .row{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+  .row:last-of-type{border-bottom:0}
+  .row strong{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:right}
+  #available{color:var(--green)}
+  #occupied{color:var(--red)}
+  #notice{padding:12px 14px;border-radius:10px;border:1px solid;font-weight:600}
+  .info{background:#eaf0ff;color:#1b3f9c;border-color:#c3d3fb!important}
+  .success{background:var(--green-bg);color:var(--green);border-color:#b8e5ca!important}
+  .warning{background:var(--amber-bg);color:var(--amber);border-color:#f2d698!important}
+  .error{background:var(--red-bg);color:var(--red);border-color:#f5c2c7!important}
+  #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}
+  .slot{min-height:112px;border-radius:12px;border:2px dashed var(--green);background:var(--green-bg);color:var(--green);
+        display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:transform .15s}
+  .slot:hover{transform:translateY(-3px)}
+  .slot.busy{border-style:solid;border-color:var(--red);background:var(--red-bg);color:var(--red)}
+  .slot[hidden]{display:none}
+  .slot b{font-size:1.15rem}
+  .slot .icon{font-size:1.8rem;line-height:1.1}
+  .slot span{font-size:.8rem}
+  #empty{text-align:center;color:var(--muted);padding:30px 10px}
+  @media (max-width:720px){
+    body{padding:10px}
+    .app{grid-template-columns:minmax(0,1fr)}
+    #grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🅿️ Smart Parking Simulator</h1>
+    <p>Click a free slot to park. Click an occupied slot to release it.</p>
+  </header>
+
+  <aside>
+    <div class="card clock">
+      <div id="time">--:--:--</div>
+      <div id="date"></div>
+    </div>
+
+    <div class="card">
+      <h2>Controls</h2>
+      <div class="field">
+        <label for="count">Number of slots</label>
+        <input id="count" type="number" min="4" max="24" step="1" value="8" inputmode="numeric">
+        <small>Whole number, 4 to 24</small>
+      </div>
+      <div class="field">
+        <label for="rate">Rate per slot (₹)</label>
+        <input id="rate" type="number" min="0" max="10000" step="1" value="40" inputmode="decimal">
+        <small>0 to 10,000</small>
+      </div>
+      <label id="filterLabel">Show</label>
+      <div class="toggle" role="group" aria-labelledby="filterLabel">
+        <button type="button" id="showAll" aria-pressed="true">All Slots</button>
+        <button type="button" id="showFree" aria-pressed="false">Available Only</button>
+      </div>
+      <button type="button" id="reset">Reset Lot</button>
+    </div>
+
+    <div class="card">
+      <h2>Summary</h2>
+      <div class="row"><span>Available</span><strong id="available">0</strong></div>
+      <div class="row"><span>Occupied</span><strong id="occupied">0</strong></div>
+      <div class="row"><span>Total fee</span><strong id="total">₹0</strong></div>
+      <small>Illustrative: occupied slots × current rate</small>
+    </div>
+  </aside>
+
+  <main>
+    <div id="notice" class="info" role="status" aria-live="polite">Welcome! Select a green slot to park a vehicle.</div>
+    <section class="card">
+      <h2>Parking Lot</h2>
+      <div id="grid"></div>
+      <p id="empty" hidden>Parking is full. Switch to “All Slots” to release a vehicle.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const MIN_SLOTS = 4, MAX_SLOTS = 24, MAX_RATE = 10000;
+  const $ = id => document.getElementById(id);
+
+  let slots = Array(8).fill(false);   // true = occupied
+  let rate = 40;                      // last valid rate
+  let availableOnly = false;
+
+  const money = n => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
+  function notify(message, type) {
+    $("notice").textContent = message;
+    $("notice").className = type || "info";
+  }
+
+  function buildGrid() {
+    $("grid").textContent = "";
+    slots.forEach((_, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.addEventListener("click", () => toggleSlot(i));
+      $("grid").appendChild(button);
+    });
+    render();
+  }
+
+  function render() {
+    const busy = slots.filter(Boolean).length;
+    [...$("grid").children].forEach((button, i) => {
+      const taken = slots[i];
+      button.className = taken ? "slot busy" : "slot";
+      button.hidden = availableOnly && taken;
+      button.innerHTML = "<b>P" + (i + 1) + "</b><span class='icon' aria-hidden='true'>" +
+        (taken ? "🚗" : "🅿️") + "</span><span>" + (taken ? "Occupied" : "Available") + "</span>";
+      button.setAttribute("aria-label",
+        "Slot P" + (i + 1) + (taken ? ", occupied. Release vehicle" : ", available. Park vehicle"));
+    });
+    $("available").textContent = slots.length - busy;
+    $("occupied").textContent = busy;
+    $("total").textContent = money(busy * rate);
+    $("empty").hidden = !(availableOnly && busy === slots.length);
+  }
+
+  function toggleSlot(i) {
+    slots[i] = !slots[i];
+    render();
+    const name = "P" + (i + 1);
+    if (!slots[i]) {
+      notify("Vehicle released from " + name + ". The slot is now available.", "info");
+    } else if (slots.every(Boolean)) {
+      notify("Vehicle parked at " + name + ". Parking is now full.", "warning");
+    } else {
+      notify("Vehicle parked at " + name + " at " + money(rate) + ".", "success");
+    }
+  }
+
+  function changeCount() {
+    const input = $("count");
+    const text = input.value.trim();
+    const n = Number(text);
+
+    let problem = "";
+    if (text === "" || !Number.isInteger(n) || n < MIN_SLOTS || n > MAX_SLOTS) {
+      problem = "Enter a whole number of slots from " + MIN_SLOTS + " to " + MAX_SLOTS + ".";
+    } else if (slots.lastIndexOf(true) >= n) {
+      problem = "Cannot reduce to " + n + " slots: P" + (slots.lastIndexOf(true) + 1) +
+        " is occupied. Release it first.";
+    }
+
+    input.setAttribute("aria-invalid", String(problem !== ""));
+    if (problem) {
+      notify(problem + " Still using " + slots.length + " slots.", "error");
+      return;
+    }
+    if (n === slots.length) return;
+
+    slots = Array.from({ length: n }, (_, i) => slots[i] === true);
+    buildGrid();
+    notify("Parking lot rebuilt with " + n + " slots.", "success");
+  }
+
+  function changeRate() {
+    const input = $("rate");
+    const text = input.value.trim();
+    const n = Number(text);
+    const valid = text !== "" && Number.isFinite(n) && n >= 0 && n <= MAX_RATE;
+
+    input.setAttribute("aria-invalid", String(!valid));
+    if (!valid) {
+      notify("Enter a rate from ₹0 to ₹10,000. Still using " + money(rate) + ".", "error");
+      return;
+    }
+    const next = Math.round(n * 100) / 100;
+    if (next === rate) return;
+
+    rate = next;
+    render();
+    notify("Rate updated to " + money(rate) + " per slot. Total fee recalculated.", "success");
+  }
+
+  // On leaving a field, replace anything invalid with the value actually in use
+  function restore(input, value) {
+    input.value = value;
+    input.setAttribute("aria-invalid", "false");
+  }
+
+  function setFilter(onlyFree) {
+    availableOnly = onlyFree;
+    $("showAll").setAttribute("aria-pressed", String(!onlyFree));
+    $("showFree").setAttribute("aria-pressed", String(onlyFree));
+    render();
+    notify(onlyFree ? "Showing available slots only." : "Showing all slots.", "info");
+  }
+
+  function resetLot() {
+    slots.fill(false);
+    restore($("count"), slots.length);
+    restore($("rate"), rate);
+    setFilter(false);
+    notify("Lot reset. All " + slots.length + " slots are available.", "success");
+  }
+
+  function tick() {
+    const now = new Date();
+    $("time").textContent = now.toLocaleTimeString("en-IN");
+    $("date").textContent = now.toLocaleDateString("en-IN",
+      { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  }
+
+  $("count").addEventListener("input", changeCount);
+  $("count").addEventListener("blur", () => restore($("count"), slots.length));
+  $("rate").addEventListener("input", changeRate);
+  $("rate").addEventListener("blur", () => restore($("rate"), rate));
+  $("showAll").addEventListener("click", () => setFilter(false));
+  $("showFree").addEventListener("click", () => setFilter(true));
+  $("reset").addEventListener("click", resetLot);
+
+  // Browsers may keep old field values after a reload
+  restore($("count"), slots.length);
+  restore($("rate"), rate);
+  buildGrid();
+  tick();
+  setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>
